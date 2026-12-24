@@ -1,10 +1,11 @@
+import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
-from sklearn.preprocessing import LabelEncoder
+from sklearn.preprocessing import LabelEncoder, FunctionTransformer
 
 
 class DataPreprocessor:
@@ -17,14 +18,17 @@ class DataPreprocessor:
         X = df.drop(columns=[self.target_column])
         y = df[self.target_column]
 
+        if y.isna().any():
+            raise ValueError(f"Target column '{self.target_column}' has missing values")
+
         # 🔥 Encode target if categorical
-        if y.dtype == 'object':
+        if not pd.api.types.is_numeric_dtype(y):
             self.label_encoder = LabelEncoder()
             y = self.label_encoder.fit_transform(y)
 
         # Detect feature types
-        numeric_features = X.select_dtypes(include=["int64", "float64"]).columns
-        categorical_features = X.select_dtypes(include=["object"]).columns
+        numeric_features = X.select_dtypes(include=["number"]).columns
+        categorical_features = X.select_dtypes(include=["object", "category", "bool"]).columns
 
         # Pipelines
         num_pipeline = Pipeline([
@@ -33,6 +37,8 @@ class DataPreprocessor:
         ])
 
         cat_pipeline = Pipeline([
+            # SimpleImputer rejects bool input, so pass everything on as object
+            ("to_object", FunctionTransformer(np.asarray, kw_args={"dtype": object})),
             ("imputer", SimpleImputer(strategy="most_frequent")),
             ("encoder", OneHotEncoder(handle_unknown="ignore"))
         ])
